@@ -25,6 +25,7 @@ import {
   Plus,
 } from "lucide-react";
 import { CollectionTransfer } from "./CollectionTransfer";
+import { WantList } from "./WantList";
 
 type CollectionStatsProps = {
   sets: SetWithCards[];
@@ -65,6 +66,8 @@ export function CollectionStats({ sets }: CollectionStatsProps) {
         knownIds={knownIds}
         onImport={importCards}
       />
+
+      <WantList sets={sets} />
 
       <div className="space-y-4">
         {stats.map(({ set, completion }) => (
