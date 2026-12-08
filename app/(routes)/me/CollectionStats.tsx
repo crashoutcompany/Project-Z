@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
+  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
@@ -194,6 +195,16 @@ function SetCard({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Link
+              href={`/me/sets/${set.code.toLowerCase()}`}
+              data-testid="set-binder-link"
+              className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm"
+              title="Open binder"
+              aria-label={`Open the ${set.setName} binder`}
+            >
+              <BookOpen className="size-4" />
+              <span className="hidden sm:inline">Binder</span>
+            </Link>
             <Link
               href={`/dex?set=${set.code.toLowerCase()}`}
               className="text-muted-foreground hover:text-foreground"
