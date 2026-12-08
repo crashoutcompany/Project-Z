@@ -67,7 +67,8 @@ const fetchCardsSchema = z.object({
 });
 
 export type FetchCardsResult = {
-  cards: Card[];
+  /** `printGroupKey` is omitted from default card reads (prisma/db.ts). */
+  cards: Omit<Card, "printGroupKey">[];
   nextCursor: number | null;
   /** Every matching card; only on the first page (no cursor). */
   total: number | null;

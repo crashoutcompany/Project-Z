@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Card, Set } from "@/prisma/generated/client/client";
 import type { TagMode } from "@/lib/search/filter-tags";
 
-export type CardWithSet = Card & { set: Set };
+/** A card as the catalog loads it (`printGroupKey` is omitted by default). */
+export type CardWithSet = Omit<Card, "printGroupKey"> & { set: Set };
 
 export type SelectionMode = "want" | "give";
 
