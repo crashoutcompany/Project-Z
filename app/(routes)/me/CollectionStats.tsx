@@ -163,8 +163,8 @@ function SetCard({
       )}
     >
       <div className="p-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0 sm:flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="leading-tight font-semibold break-words">
                 {set.setName}
@@ -194,7 +194,7 @@ function SetCard({
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-3 sm:gap-2">
             <Link
               href={`/me/sets/${set.code.toLowerCase()}`}
               data-testid="set-binder-link"
