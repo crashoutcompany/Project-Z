@@ -327,6 +327,7 @@ function searchResultToCardWithSet(
     rarity: card.rarity,
     isTradeable: card.isTradeable,
     pack: null,
+    printGroupKey: null,
     energyType: card.energyType,
     secondaryEnergyType: card.secondaryEnergyType,
     hp: card.hp,

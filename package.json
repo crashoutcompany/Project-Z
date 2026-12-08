@@ -25,6 +25,7 @@
     "import:cards": "tsx scripts/import-cards.ts",
     "import:cards:dry": "tsx scripts/import-cards.ts --dry-run",
     "retag": "tsx scripts/retag.ts",
+    "backfill:print-groups": "tsx scripts/backfill-print-groups.ts",
     "doctor": "react-doctor",
     "prepare": "test -z \"$CI\" && husky || true",
     "update-neon-branch": "tsx scripts/update-neon-branch.ts"
