@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { printKey, type PrintKeyCard } from "@/lib/search/dedupe";
+import { printGroupKey } from "@/lib/search/print-group";
 
 const {
   findMany,
@@ -8,6 +10,7 @@ const {
   signOut,
   getSession,
   redirect,
+  setFindMany,
 } = vi.hoisted(() => ({
   findMany: vi.fn(),
   count: vi.fn(async () => 0),
@@ -16,6 +19,7 @@ const {
   signOut: vi.fn(),
   getSession: vi.fn(),
   redirect: vi.fn(),
+  setFindMany: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -23,6 +27,7 @@ vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/prisma/db", () => ({
   default: {
     card: { findMany, count, findUnique, findFirst },
+    set: { findMany: setFindMany },
   },
 }));
 
@@ -39,7 +44,7 @@ vi.mock("next/navigation", () => ({
   redirect,
 }));
 
-const { fetchCards, fetchCardDetail, updateAuthStatus } =
+const { fetchCards, fetchCardDetail, fetchSetsWithCards, updateAuthStatus } =
   await import("./actions");
 
 describe("fetchCards", () => {
@@ -325,5 +330,142 @@ describe("updateAuthStatus", () => {
     await updateAuthStatus();
     expect(signOut).not.toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith("/signin");
+  });
+});
+
+describe("fetchSetsWithCards", () => {
+  type FixtureCard = PrintKeyCard & { number: number; setId: number };
+  const zap = {
+    position: 0,
+    name: "Zap",
+    damageRaw: "20",
+    energyTypes: ["lightning"],
+    effectText: "",
+  };
+  const fixture = (
+    id: number,
+    setId: number,
+    number: number,
+    name: string,
+    rarity: string,
+    over: Partial<PrintKeyCard> = {},
+  ): FixtureCard => ({
+    id,
+    setId,
+    number,
+    name,
+    rarity,
+    attacks: [zap],
+    effects: [],
+    ...over,
+  });
+  // Pikachu ex: a regular print (1), an alt art in another set (12), and a
+  // promo (20). Pikachu with a different attack (2) is a separate card.
+  const catalog: FixtureCard[] = [
+    fixture(1, 1, 1, "Pikachu ex", "RR"),
+    fixture(2, 1, 2, "Pikachu", "C", {
+      attacks: [{ ...zap, damageRaw: "10" }],
+    }),
+    fixture(3, 1, 3, "Potion", "C", {
+      attacks: [],
+      effects: [{ kind: "TRAINER", effectText: "Heal 20 damage." }],
+    }),
+    fixture(12, 2, 1, "PIKACHU EX", "AR"),
+    fixture(20, 2, 2, "Pikachu ex", "PROMO"),
+  ];
+
+  /** The grouping /me computed before keys were stored (commit 6bfdc213). */
+  function legacyGroups(cards: PrintKeyCard[]): Record<number, number> {
+    const lowest = new Map<string, number>();
+    for (const c of cards) {
+      const key = printKey(c);
+      lowest.set(key, Math.min(lowest.get(key) ?? c.id, c.id));
+    }
+    return Object.fromEntries(
+      cards.map((c) => [c.id, lowest.get(printKey(c))!]),
+    );
+  }
+
+  function mockSets(stored: (card: FixtureCard) => string | null) {
+    setFindMany.mockResolvedValue(
+      [1, 2].map((setId) => ({
+        id: setId,
+        code: `S${setId}`,
+        cards: catalog
+          .filter((c) => c.setId === setId)
+          .map((c) => ({
+            id: c.id,
+            rarity: c.rarity,
+            name: c.name,
+            number: c.number,
+            printGroupKey: stored(c),
+          })),
+      })),
+    );
+    findMany.mockImplementation(
+      async ({ where }: { where: { id: { in: number[] } } }) =>
+        catalog
+          .filter((c) => where.id.in.includes(c.id))
+          .map(({ id, name, attacks, effects }) => ({
+            id,
+            name,
+            attacks,
+            effects,
+          })),
+    );
+  }
+
+  const groupsOf = (sets: Awaited<ReturnType<typeof fetchSetsWithCards>>) =>
+    Object.fromEntries(
+      sets.flatMap((s) => s.cards.map((c) => [c.id, c.printGroup])),
+    );
+
+  beforeEach(() => {
+    findMany.mockReset();
+    setFindMany.mockReset();
+    getSession.mockReset();
+    getSession.mockResolvedValue({ user: { id: "u1" } });
+  });
+
+  it("rejects without a session", async () => {
+    getSession.mockResolvedValue(null);
+    await expect(fetchSetsWithCards()).rejects.toThrow("Unauthorized");
+    expect(setFindMany).not.toHaveBeenCalled();
+  });
+
+  it("reads stored keys without loading attacks or effects", async () => {
+    mockSets((c) => printGroupKey(c));
+    await fetchSetsWithCards();
+
+    const select = setFindMany.mock.calls[0][0].include.cards.select;
+    expect(select).toEqual({
+      id: true,
+      rarity: true,
+      name: true,
+      number: true,
+      printGroupKey: true,
+    });
+    expect(select).not.toHaveProperty("attacks");
+    expect(select).not.toHaveProperty("effects");
+    // Every card is keyed, so the fallback query never runs.
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("groups alt arts the same as the previous attack/effect comparison", async () => {
+    mockSets((c) => printGroupKey(c));
+    const sets = await fetchSetsWithCards();
+    expect(groupsOf(sets)).toEqual(legacyGroups(catalog));
+    expect(groupsOf(sets)).toEqual({ 1: 1, 2: 2, 3: 3, 12: 1, 20: 1 });
+    // The key stays on the server.
+    expect(sets[0].cards[0]).not.toHaveProperty("printGroupKey");
+  });
+
+  it("computes keys for cards not yet backfilled, and only those", async () => {
+    mockSets((c) => (c.id === 12 || c.id === 3 ? null : printGroupKey(c)));
+    const sets = await fetchSetsWithCards();
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany.mock.calls[0][0].where).toEqual({ id: { in: [3, 12] } });
+    expect(groupsOf(sets)).toEqual(legacyGroups(catalog));
   });
 });

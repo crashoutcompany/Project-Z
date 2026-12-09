@@ -106,6 +106,9 @@ model Card {
   rarity      String
   isTradeable Boolean      @default(false) @map("is_tradeable")
   pack        String?
+  // SHA-256 of the card's print key (lib/search/print-group.ts): every print
+  // of one card shares it. Set on import; null until backfilled.
+  printGroupKey String?
 
   // Pokémon-only (null for trainers)
   energyType  String?

@@ -8,6 +8,7 @@ import { normalizeRarity } from "./lib/rarity-map";
 import { cardImageKey, resolveCardImageUrls } from "./lib/image-url";
 import { normalizeCard } from "./lib/normalize";
 import { tagAttack, tagEffect } from "../lib/search/tagger";
+import { printGroupKey } from "../lib/search/print-group";
 import { PINNED_COMMIT_SHA, SOURCE_URL } from "./lib/source-pin";
 
 function loadLocalEnv() {
@@ -329,6 +330,9 @@ export async function runImport(
 
     stats.perSetCounts[setCode].db++;
 
+    // Same rule /me uses to count an owned alt art as owning the regular print.
+    const groupKey = printGroupKey(normalized);
+
     if (!dryRun) {
       await prisma.$transaction(async (tx) => {
         const cardRecord = await tx.card.upsert({
@@ -354,6 +358,7 @@ export async function runImport(
             weakness: normalized.weakness,
             retreatCost: normalized.retreatCost,
             trainerType: normalized.trainerType,
+            printGroupKey: groupKey,
           },
           create: {
             setId,
@@ -373,6 +378,7 @@ export async function runImport(
             weakness: normalized.weakness,
             retreatCost: normalized.retreatCost,
             trainerType: normalized.trainerType,
+            printGroupKey: groupKey,
           },
         });
 
