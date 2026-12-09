@@ -25,16 +25,23 @@ neonConfig.webSocketConstructor = ws;
 // To work in edge environments (Cloudflare Workers, Vercel Edge, etc.), enable querying over fetch
 neonConfig.poolQueryViaFetch = true;
 
-// Type definitions
-declare global {
-  var prisma: PrismaClient | undefined;
-}
-
 // Create Neon adapter for serverless PostgreSQL
 const adapter = new PrismaNeon({ connectionString });
 
+// Card.printGroupKey is only read by the /me collection query and the
+// backfill, which select it explicitly. Omitting it everywhere else keeps it
+// out of catalog payloads and lets builds run against a database that has not
+// applied its migration yet (the CI build prerenders /builder).
+const createClient = () =>
+  new PrismaClient({ adapter, omit: { card: { printGroupKey: true } } });
+
+// Type definitions
+declare global {
+  var prisma: ReturnType<typeof createClient> | undefined;
+}
+
 // Initialize Prisma Client with the Neon adapter
-const prisma = global.prisma ?? new PrismaClient({ adapter });
+const prisma = global.prisma ?? createClient();
 
 if (process.env.NODE_ENV === "development") global.prisma = prisma;
 
