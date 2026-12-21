@@ -20,12 +20,18 @@ function isServer(): boolean {
   return typeof window === "undefined";
 }
 
+function emptyCollection(): Collection {
+  return {};
+}
+
 /**
  * Parses and validates stored collection data.
- * Returns EMPTY_COLLECTION for invalid/corrupt data.
+ * Returns a fresh empty object for invalid/corrupt data — never the
+ * `EMPTY_COLLECTION` singleton, which callers (and the want-list parser)
+ * must not mutate.
  */
 export function parseCollection(raw: string | null): Collection {
-  if (!raw) return EMPTY_COLLECTION;
+  if (!raw) return emptyCollection();
   try {
     const parsed: unknown = JSON.parse(raw);
     if (
@@ -33,7 +39,7 @@ export function parseCollection(raw: string | null): Collection {
       parsed === null ||
       Array.isArray(parsed)
     ) {
-      return EMPTY_COLLECTION;
+      return emptyCollection();
     }
     const result: Collection = {};
     for (const [key, value] of Object.entries(parsed)) {
@@ -45,21 +51,21 @@ export function parseCollection(raw: string | null): Collection {
     }
     return result;
   } catch {
-    return EMPTY_COLLECTION;
+    return emptyCollection();
   }
 }
 
 /**
  * Reads the collection from localStorage.
- * Returns EMPTY_COLLECTION on server or when storage is empty/corrupt.
+ * Returns a fresh empty object on the server or when storage is empty/corrupt.
  */
 export function getCollection(): Collection {
-  if (isServer()) return EMPTY_COLLECTION;
+  if (isServer()) return emptyCollection();
   try {
     const raw = localStorage.getItem(COLLECTION_STORAGE_KEY);
     return parseCollection(raw);
   } catch {
-    return EMPTY_COLLECTION;
+    return emptyCollection();
   }
 }
 
@@ -88,7 +94,7 @@ export function setCollection(collection: Collection): void {
  * Use quantity 0 to remove from collection.
  */
 export function setCardQuantity(cardId: number, quantity: number): Collection {
-  const collection = getCollection();
+  const collection = { ...getCollection() };
   const clamped = Math.max(0, Math.min(MAX_QUANTITY, Math.floor(quantity)));
   if (clamped === 0) {
     delete collection[cardId];
@@ -104,7 +110,7 @@ export function setCardQuantity(cardId: number, quantity: number): Collection {
  * Returns the new collection state.
  */
 export function toggleCardOwned(cardId: number): Collection {
-  const collection = getCollection();
+  const collection = { ...getCollection() };
   const current = collection[cardId] ?? 0;
   if (current > 0) {
     delete collection[cardId];
