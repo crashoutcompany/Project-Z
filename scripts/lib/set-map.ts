@@ -36,6 +36,12 @@ export const SET_MAP: Record<string, SetInfo> = {
   },
   B4b: { code: "B4b", name: "Deluxe Pack: Mega", releaseDate: "2026-09-30" },
   C1: { code: "C1", name: "Dual Fusion", releaseDate: "2026-10-29" },
+  C2: {
+    code: "C2",
+    name: "Legend of the Silver Ocean",
+    releaseDate: "2026-12-16",
+  },
+  SP1: { code: "SP1", name: "First Partners", releaseDate: "2026-10-31" },
   "P-A": { code: "P-A", name: "Promo-A", releaseDate: "2024-10-30" },
   "P-B": { code: "P-B", name: "Promo-B", releaseDate: "2025-10-30" },
   "P-C": { code: "P-C", name: "Promo-C", releaseDate: "2026-10-29" },
