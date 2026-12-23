@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { Check, Copy, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CollectionToggle, WantToggle } from "./CollectionToggle";
+import { useCurrentPath } from "./use-current-path";
 
 const ENERGY_COLORS: Record<string, string> = {
   grass: "bg-green-500",
@@ -414,9 +415,11 @@ function CopyLinkButton({ shareUrl }: { shareUrl: string }) {
 }
 
 function SignInPrompt({ returnPath }: { returnPath?: string | null }) {
-  const next =
-    returnPath ?? `${window.location.pathname}${window.location.search}`;
-  const href = `${SIGN_IN_PATH}?${AUTH_RETURN_QUERY}=${encodeURIComponent(next)}`;
+  const currentPath = useCurrentPath();
+  const next = returnPath ?? currentPath;
+  const href = next
+    ? `${SIGN_IN_PATH}?${AUTH_RETURN_QUERY}=${encodeURIComponent(next)}`
+    : SIGN_IN_PATH;
   return (
     <section
       data-testid="card-detail-sign-in"

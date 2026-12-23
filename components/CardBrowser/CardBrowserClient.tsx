@@ -33,6 +33,7 @@ import { useSearchHistory } from "./use-search-history";
 import { CardDetailSheet } from "./CardDetailSheet";
 import { SelectionModeToggle } from "./SelectionModeToggle";
 import { useCardDetail } from "./use-card-detail";
+import { useCurrentPath } from "./use-current-path";
 import { useCardSelection } from "./use-card-selection";
 import {
   CardBrowserMode,
@@ -823,10 +824,11 @@ function CatalogError({
   error: string;
   signedOut: boolean;
 }) {
+  const returnPath = useCurrentPath();
   const href = signedOut
-    ? `${SIGN_IN_PATH}?${AUTH_RETURN_QUERY}=${encodeURIComponent(
-        `${window.location.pathname}${window.location.search}`,
-      )}`
+    ? returnPath
+      ? `${SIGN_IN_PATH}?${AUTH_RETURN_QUERY}=${encodeURIComponent(returnPath)}`
+      : SIGN_IN_PATH
     : null;
   return (
     <p className="text-destructive text-sm" data-testid="catalog-error">
