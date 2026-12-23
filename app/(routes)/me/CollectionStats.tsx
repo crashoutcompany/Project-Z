@@ -10,6 +10,7 @@ import {
   ownedCardIds,
   type CompletionStats,
 } from "@/lib/collection";
+import { copyTotals } from "@/lib/collection/duplicates";
 import { getRarityInfo, RARITY_CODES } from "@/lib/rarity";
 import { RaritySymbol } from "@/components/CardBrowser/RarityFilter";
 import type { SetWithCards } from "@/server/actions";
@@ -26,6 +27,7 @@ import {
   Plus,
 } from "lucide-react";
 import { CollectionTransfer } from "./CollectionTransfer";
+import { Duplicates } from "./Duplicates";
 import { WantList } from "./WantList";
 
 type CollectionStatsProps = {
@@ -57,10 +59,19 @@ export function CollectionStats({ sets }: CollectionStatsProps) {
 
   const totalOwned = stats.reduce((sum, s) => sum + s.completion.owned, 0);
   const totalCards = stats.reduce((sum, s) => sum + s.completion.total, 0);
+  const { copies: totalCopies, unique: uniqueCards } = useMemo(
+    () => copyTotals(collection, allCards),
+    [collection, allCards],
+  );
 
   return (
     <div className="space-y-6">
-      <OverallProgress owned={totalOwned} total={totalCards} />
+      <OverallProgress
+        owned={totalOwned}
+        total={totalCards}
+        copies={totalCopies}
+        unique={uniqueCards}
+      />
 
       <CollectionTransfer
         collection={collection}
@@ -69,6 +80,8 @@ export function CollectionStats({ sets }: CollectionStatsProps) {
       />
 
       <WantList sets={sets} />
+
+      <Duplicates sets={sets} />
 
       <div className="space-y-4">
         {stats.map(({ set, completion }) => (
@@ -97,7 +110,17 @@ export function CollectionStats({ sets }: CollectionStatsProps) {
   );
 }
 
-function OverallProgress({ owned, total }: { owned: number; total: number }) {
+function OverallProgress({
+  owned,
+  total,
+  copies,
+  unique,
+}: {
+  owned: number;
+  total: number;
+  copies: number;
+  unique: number;
+}) {
   return (
     <div className="bg-card ring-foreground/10 rounded-2xl p-6 shadow-xs ring-1">
       <div className="flex items-baseline justify-between">
@@ -115,6 +138,14 @@ function OverallProgress({ owned, total }: { owned: number; total: number }) {
         className="text-muted-foreground mt-2 text-sm"
       >
         {owned.toLocaleString()} of {total.toLocaleString()} cards collected
+      </p>
+      <p
+        data-testid="collection-copies"
+        className="text-muted-foreground mt-1 text-sm"
+      >
+        {copies.toLocaleString()} total {copies === 1 ? "copy" : "copies"}{" "}
+        across {unique.toLocaleString()} unique{" "}
+        {unique === 1 ? "card" : "cards"}
       </p>
     </div>
   );
