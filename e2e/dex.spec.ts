@@ -208,6 +208,17 @@ test("tapping a card opens its detail sheet and a shareable link", async ({
   await expect(page.getByTestId("card-detail-sheet")).toHaveCount(0);
 });
 
+test("an expired session sends a catalog search to sign-in", async ({
+  page,
+  context,
+}) => {
+  const [name] = await catalogCardNames(page);
+  await context.clearCookies();
+
+  await page.getByPlaceholder("Search by name...").fill(name);
+  await expect(page).toHaveURL(/\/signin\?next=%2Fdex/);
+});
+
 test("an expired session sends the card sheet to sign-in", async ({
   page,
   context,

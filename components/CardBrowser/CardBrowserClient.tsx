@@ -8,11 +8,10 @@ import {
   useState,
   useTransition,
 } from "react";
-import Link from "next/link";
 import { Set } from "@/prisma/generated/client/client";
 import { fetchCards } from "@/server/actions";
 import { hasClientSession } from "@/lib/auth/client";
-import { redirectToSignIn, signInHref } from "@/lib/auth/sign-in-redirect";
+import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import { cn } from "@/lib/utils";
 import {
   effectsSearchFailure,
@@ -32,7 +31,6 @@ import { useSearchHistory } from "./use-search-history";
 import { CardDetailSheet } from "./CardDetailSheet";
 import { SelectionModeToggle } from "./SelectionModeToggle";
 import { useCardDetail } from "./use-card-detail";
-import { useCurrentPath } from "./use-current-path";
 import { useCardSelection } from "./use-card-selection";
 import {
   CardBrowserMode,
@@ -106,8 +104,6 @@ type Results = {
   /** What the effects query parsed to, kept with recent and saved searches. */
   filter: FilterJSON | null;
   error: string | null;
-  /** Session expired; offer sign-in instead of taking down the catalog. */
-  signedOut: boolean;
   /** Bumped per result set so the grid remounts with fresh paging. */
   epoch: number;
 };
@@ -412,7 +408,6 @@ export function CardBrowserClient({
     notes: [],
     filter: null,
     error: null,
-    signedOut: false,
     epoch: 0,
   });
   const [isPending, startTransition] = useTransition();
@@ -425,13 +420,6 @@ export function CardBrowserClient({
     onSelectionChange,
   });
   const detail = useCardDetail({ initialDetail, syncDexUrl });
-
-  // An ended session goes straight to sign-in and comes back to this page,
-  // the same place a reload would land.
-  const signedOut = results.signedOut;
-  useEffect(() => {
-    if (signedOut) redirectToSignIn();
-  }, [signedOut]);
 
   /** Shows `next` and fetches its first page; a newer call wins. */
   const update = useCallback(
@@ -448,7 +436,6 @@ export function CardBrowserClient({
             notes: [],
             filter: null,
             error: null,
-            signedOut: false,
             ...fields,
             view: next,
             epoch: prev.epoch + 1,
@@ -461,7 +448,9 @@ export function CardBrowserClient({
           );
           if (seq !== requestSeq.current) return;
           if (!outcome.ok) {
-            show({ error: outcome.error, signedOut: outcome.signedOut });
+            // An ended session goes to sign-in and comes back to this page.
+            if (outcome.signedOut) redirectToSignIn();
+            else show({ error: outcome.error });
             return;
           }
           const cards = outcome.value.cards as CardWithSet[];
@@ -479,7 +468,8 @@ export function CardBrowserClient({
           if (seq !== requestSeq.current) return;
           if (!res.ok) {
             const fail = effectsSearchFailure(res.status, data.error);
-            show({ error: fail.error, signedOut: fail.signedOut });
+            if (fail.signedOut) redirectToSignIn();
+            else show({ error: fail.error });
             return;
           }
           const found = data.cards ?? [];
@@ -518,11 +508,8 @@ export function CardBrowserClient({
           hasClientSession,
         );
         if (!outcome.ok) {
-          setResults((prev) => ({
-            ...prev,
-            error: outcome.error,
-            signedOut: outcome.signedOut,
-          }));
+          if (outcome.signedOut) redirectToSignIn();
+          else setResults((prev) => ({ ...prev, error: outcome.error }));
           return { cards: [], nextOffset: null };
         }
         return {
@@ -538,13 +525,7 @@ export function CardBrowserClient({
         const data = (await res.json()) as EffectsResponse;
         if (!res.ok) {
           const fail = effectsSearchFailure(res.status, data.error);
-          if (fail.signedOut) {
-            setResults((prev) => ({
-              ...prev,
-              error: fail.error,
-              signedOut: true,
-            }));
-          }
+          if (fail.signedOut) redirectToSignIn();
           return done;
         }
         const found = data.cards ?? [];
@@ -764,7 +745,9 @@ export function CardBrowserClient({
       ) : null}
 
       {results.error ? (
-        <CatalogError error={results.error} signedOut={results.signedOut} />
+        <p className="text-destructive text-sm" data-testid="catalog-error">
+          {results.error}
+        </p>
       ) : null}
 
       {showResults && results.cards.length === 0 ? (
@@ -815,35 +798,9 @@ export function CardBrowserClient({
           detail={detail.detail}
           loading={detail.loading}
           error={detail.error}
-          signedOut={detail.signedOut}
           shareUrl={detail.shareUrl}
         />
       ) : null}
     </div>
-  );
-}
-
-function CatalogError({
-  error,
-  signedOut,
-}: {
-  error: string;
-  signedOut: boolean;
-}) {
-  const returnPath = useCurrentPath();
-  // The redirect below normally leaves first; the link covers a slow navigation.
-  const href = signedOut ? signInHref(returnPath) : null;
-  return (
-    <p className="text-destructive text-sm" data-testid="catalog-error">
-      {error}
-      {href ? (
-        <>
-          {" "}
-          <Link href={href} className="underline" data-testid="catalog-sign-in">
-            Sign in
-          </Link>
-        </>
-      ) : null}
-    </p>
   );
 }
