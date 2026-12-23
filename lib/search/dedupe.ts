@@ -41,7 +41,9 @@ function norm(text: string): string {
  * times (alt arts, reprints, promos). Abilities and trainer text are part of
  * the key too, so a same-named card with a different ability stays separate.
  */
-export function printKey(card: PrintKeyCard): string {
+export function printKey(
+  card: Pick<PrintKeyCard, "name" | "attacks" | "effects">,
+): string {
   const attacks = [...card.attacks]
     .sort((a, b) => a.position - b.position)
     .map((a) =>

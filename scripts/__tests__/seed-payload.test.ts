@@ -26,13 +26,17 @@ describe("seed cards-sample payload", () => {
     }
   });
 
-  it("includes the newest sets and a dual-type card", () => {
+  it("includes the newest sets", () => {
     const seedPath = path.resolve(__dirname, "../seed/cards-sample.json");
     const cards = SourcePayloadSchema.parse(
       JSON.parse(fs.readFileSync(seedPath, "utf8")),
     );
     const sets = new Set(cards.map((c) => parseCardId(c.card_id).setCode));
-    for (const code of ["B4b", "C1", "P-C"]) expect(sets.has(code)).toBe(true);
-    expect(cards.some((c) => c.secondary_energy)).toBe(true);
+    for (const code of ["B4b", "C1", "C2", "SP1", "P-C"]) {
+      expect(sets.has(code)).toBe(true);
+    }
+    // Upstream's Pokémon Zone-sourced payload no longer carries
+    // `secondary_energy`, so the seed has no dual-type card. The sampler keeps
+    // them when present (see sample-cards.test.ts).
   });
 });

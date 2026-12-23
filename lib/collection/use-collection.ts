@@ -9,6 +9,9 @@ import {
   setCardQuantity,
   toggleCardOwned,
   adjustCardQuantity,
+  getCollection,
+  mergeCollections,
+  setCollection,
 } from "./index";
 
 type Listener = () => void;
@@ -19,6 +22,9 @@ function emitChange(): void {
     listener();
   }
 }
+
+/** Re-renders collection readers after a write made outside this hook. */
+export const notifyCollectionChange = emitChange;
 
 function onStorage(e: StorageEvent) {
   if (e.key === COLLECTION_STORAGE_KEY || e.key === null) emitChange();
@@ -89,6 +95,12 @@ export function useCollection() {
     emitChange();
   }, []);
 
+  /** Merges imported cards into the stored collection. */
+  const importCards = useCallback((incoming: Collection) => {
+    setCollection(mergeCollections(getCollection(), incoming));
+    emitChange();
+  }, []);
+
   const getQuantity = useCallback(
     (cardId: number): number => collection[cardId] ?? 0,
     [collection],
@@ -104,6 +116,7 @@ export function useCollection() {
     toggle,
     setQuantity,
     adjust,
+    importCards,
     getQuantity,
     isOwned,
   };
