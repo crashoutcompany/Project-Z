@@ -208,7 +208,7 @@ test("tapping a card opens its detail sheet and a shareable link", async ({
   await expect(page.getByTestId("card-detail-sheet")).toHaveCount(0);
 });
 
-test("an expired session keeps the card art and asks to sign in", async ({
+test("an expired session sends the card sheet to sign-in", async ({
   page,
   context,
 }) => {
@@ -216,14 +216,7 @@ test("an expired session keeps the card art and asks to sign in", async ({
   await context.clearCookies();
 
   await catalogCards(page).first().click();
-  const sheet = page.getByTestId("card-detail-sheet");
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator("img")).toBeVisible();
-  await expect(sheet.getByTestId("card-detail-sign-in")).toBeVisible();
-  await expect(sheet.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-    "href",
-    /^\/signin\?next=%2Fdex%3F/,
-  );
+  await expect(page).toHaveURL(/\/signin\?next=%2Fdex%3F/);
 });
 
 test.describe("on a 390px phone", () => {

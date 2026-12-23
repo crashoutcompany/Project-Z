@@ -4,8 +4,7 @@ import Link from "next/link";
 import LazyImage from "@/components/LazyImage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { SIGN_IN_PATH } from "@/lib/auth/config";
-import { AUTH_RETURN_QUERY } from "@/lib/auth/return-path";
+import { redirectToSignIn, signInHref } from "@/lib/auth/sign-in-redirect";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { CardDetail } from "@/lib/card-detail";
@@ -416,10 +415,12 @@ function CopyLinkButton({ shareUrl }: { shareUrl: string }) {
 
 function SignInPrompt({ returnPath }: { returnPath?: string | null }) {
   const currentPath = useCurrentPath();
-  const next = returnPath ?? currentPath;
-  const href = next
-    ? `${SIGN_IN_PATH}?${AUTH_RETURN_QUERY}=${encodeURIComponent(next)}`
-    : SIGN_IN_PATH;
+  // An ended session goes straight to sign-in and comes back to this card;
+  // the prompt below covers a slow navigation.
+  useEffect(() => {
+    redirectToSignIn(returnPath);
+  }, [returnPath]);
+  const href = signInHref(returnPath ?? currentPath);
   return (
     <section
       data-testid="card-detail-sign-in"

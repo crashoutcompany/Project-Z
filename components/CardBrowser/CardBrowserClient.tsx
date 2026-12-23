@@ -12,8 +12,7 @@ import Link from "next/link";
 import { Set } from "@/prisma/generated/client/client";
 import { fetchCards } from "@/server/actions";
 import { hasClientSession } from "@/lib/auth/client";
-import { SIGN_IN_PATH } from "@/lib/auth/config";
-import { AUTH_RETURN_QUERY } from "@/lib/auth/return-path";
+import { redirectToSignIn, signInHref } from "@/lib/auth/sign-in-redirect";
 import { cn } from "@/lib/utils";
 import {
   effectsSearchFailure,
@@ -427,6 +426,13 @@ export function CardBrowserClient({
   });
   const detail = useCardDetail({ initialDetail, syncDexUrl });
 
+  // An ended session goes straight to sign-in and comes back to this page,
+  // the same place a reload would land.
+  const signedOut = results.signedOut;
+  useEffect(() => {
+    if (signedOut) redirectToSignIn();
+  }, [signedOut]);
+
   /** Shows `next` and fetches its first page; a newer call wins. */
   const update = useCallback(
     (next: View) => {
@@ -825,11 +831,8 @@ function CatalogError({
   signedOut: boolean;
 }) {
   const returnPath = useCurrentPath();
-  const href = signedOut
-    ? returnPath
-      ? `${SIGN_IN_PATH}?${AUTH_RETURN_QUERY}=${encodeURIComponent(returnPath)}`
-      : SIGN_IN_PATH
-    : null;
+  // The redirect below normally leaves first; the link covers a slow navigation.
+  const href = signedOut ? signInHref(returnPath) : null;
   return (
     <p className="text-destructive text-sm" data-testid="catalog-error">
       {error}
