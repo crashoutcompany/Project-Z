@@ -10,7 +10,12 @@ import {
   toggleWanted,
   wantListEntries,
 } from "./want-list";
-import { COLLECTION_STORAGE_KEY, MAX_QUANTITY } from "./index";
+import {
+  COLLECTION_STORAGE_KEY,
+  EMPTY_COLLECTION,
+  MAX_QUANTITY,
+  toggleCardOwned,
+} from "./index";
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -85,6 +90,21 @@ describe("want list storage", () => {
     setWantedQuantity(1, 1);
     clearWantList();
     expect(storage.getItem(WANT_LIST_STORAGE_KEY)).toBeNull();
+  });
+
+  it("does not copy collection cards when the want list is still empty", () => {
+    toggleCardOwned(5);
+    expect(toggleWanted(7)).toEqual({ 7: 1 });
+    expect(getWantList()).toEqual({ 7: 1 });
+    expect(storage.getItem(WANT_LIST_STORAGE_KEY)).toBe('{"7":1}');
+    expect(EMPTY_COLLECTION).toEqual({});
+  });
+
+  it("can want a card that is already owned", () => {
+    toggleCardOwned(5);
+    expect(toggleWanted(5)).toEqual({ 5: 1 });
+    expect(getWantList()).toEqual({ 5: 1 });
+    expect(storage.getItem(COLLECTION_STORAGE_KEY)).toBe('{"5":1}');
   });
 });
 

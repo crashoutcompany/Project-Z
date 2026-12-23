@@ -1,8 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  COLLECTION_STORAGE_KEY,
   EMPTY_COLLECTION,
   MAX_QUANTITY,
+  clearCollection,
+  getCollection,
   parseCollection,
+  setCardQuantity,
+  toggleCardOwned,
   validateCollection,
   computeCompletion,
   formatPercent,
@@ -12,10 +17,17 @@ import {
   parseCollectionImport,
   mergeCollections,
 } from "./index";
+import { getWantList, toggleWanted } from "./want-list";
 
 describe("parseCollection", () => {
   it("returns empty collection for null", () => {
     expect(parseCollection(null)).toEqual(EMPTY_COLLECTION);
+  });
+
+  it("does not return the EMPTY_COLLECTION singleton", () => {
+    expect(parseCollection(null)).not.toBe(EMPTY_COLLECTION);
+    expect(parseCollection("")).not.toBe(EMPTY_COLLECTION);
+    expect(parseCollection("not valid json{")).not.toBe(EMPTY_COLLECTION);
   });
 
   it("returns empty collection for empty string", () => {
@@ -317,6 +329,53 @@ describe("parseCollectionImport", () => {
       collection: { 1: 2 },
       skipped: 2,
     });
+  });
+});
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+  };
+}
+
+describe("collection storage writes", () => {
+  let storage: ReturnType<typeof memoryStorage>;
+
+  beforeEach(() => {
+    storage = memoryStorage();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", storage);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not mutate EMPTY_COLLECTION when marking the first owned card", () => {
+    toggleCardOwned(5);
+    expect(EMPTY_COLLECTION).toEqual({});
+    expect(getCollection()).toEqual({ 5: 1 });
+    expect(storage.getItem(COLLECTION_STORAGE_KEY)).toBe('{"5":1}');
+  });
+
+  it("does not leak owned cards into an empty want list", () => {
+    toggleCardOwned(5);
+    toggleWanted(7);
+    expect(getCollection()).toEqual({ 5: 1 });
+    expect(getWantList()).toEqual({ 7: 1 });
+    expect(EMPTY_COLLECTION).toEqual({});
+  });
+
+  it("keeps EMPTY_COLLECTION empty after setCardQuantity and clear", () => {
+    setCardQuantity(12, 3);
+    expect(EMPTY_COLLECTION).toEqual({});
+    clearCollection();
+    expect(getCollection()).toEqual({});
+    expect(EMPTY_COLLECTION).toEqual({});
   });
 });
 

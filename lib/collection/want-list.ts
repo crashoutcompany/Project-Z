@@ -23,11 +23,11 @@ function clamp(quantity: number): number {
 }
 
 export function getWantList(): WantList {
-  if (typeof window === "undefined") return EMPTY_WANT_LIST;
+  if (typeof window === "undefined") return {};
   try {
     return parseWantList(localStorage.getItem(WANT_LIST_STORAGE_KEY));
   } catch {
-    return EMPTY_WANT_LIST;
+    return {};
   }
 }
 
