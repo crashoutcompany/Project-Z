@@ -6,13 +6,9 @@ import type { SpotlightData } from "./load-spotlight";
 const useSession = vi.fn();
 vi.mock("@/lib/auth/client", () => ({ useSession: () => useSession() }));
 
-const {
-  SetSpotlight,
-  SetSpotlightView,
-  handleDismissClick,
-  spotlightOwnedCount,
-  spotlightProgressText,
-} = await import("./SetSpotlight");
+const { SetSpotlight, SetSpotlightView } = await import("./SetSpotlight");
+const { handleDismissClick, spotlightOwnedCount, spotlightProgressText } =
+  await import("./spotlight-state");
 const { isSpotlightDismissed, resetSpotlightDismissMemory } =
   await import("@/lib/set-spotlight");
 

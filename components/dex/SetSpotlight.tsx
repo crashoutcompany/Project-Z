@@ -1,94 +1,23 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import { Sparkles, X } from "lucide-react";
 import LazyImage from "@/components/LazyImage";
 import { Progress } from "@/components/ui/progress";
 import { RaritySymbol } from "@/components/CardBrowser/RarityFilter";
 import { useSession } from "@/lib/auth/client";
-import {
-  type Collection,
-  type CompletionCard,
-  computeCompletion,
-  ownedCardIds,
-} from "@/lib/collection";
 import { useCollection } from "@/lib/collection/use-collection";
 import { getRarityInfo } from "@/lib/rarity";
-import {
-  dexSetHref,
-  dismissSpotlight,
-  formatReleaseDate,
-  isSpotlightDismissed,
-  SPOTLIGHT_DISMISS_PREFIX,
-} from "@/lib/set-spotlight";
+import { dexSetHref, formatReleaseDate } from "@/lib/set-spotlight";
 import type { SpotlightData, SpotlightPreviewCard } from "./load-spotlight";
-
-// --- Dismissal store ----------------------------------------------------------
-
-const listeners = new Set<() => void>();
-
-function notifyDismissChange(): void {
-  for (const listener of listeners) listener();
-}
-
-function onStorage(event: StorageEvent) {
-  if (event.key === null || event.key.startsWith(SPOTLIGHT_DISMISS_PREFIX)) {
-    notifyDismissChange();
-  }
-}
-
-function subscribeDismiss(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener("storage", onStorage);
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
-  };
-}
-
-/**
- * The server cannot read localStorage, so it renders the banner hidden and the
- * client shows it after hydration unless this set was dismissed. That way a
- * dismissed banner never flashes back in on load.
- */
-function useSpotlightDismissed(code: string): boolean {
-  return useSyncExternalStore(
-    subscribeDismiss,
-    () => isSpotlightDismissed(code),
-    () => true,
-  );
-}
-
-/**
- * The dismiss button's click: records the dismissal and keeps the click from
- * reaching the banner's set link.
- */
-export function handleDismissClick(
-  event: Pick<MouseEvent, "preventDefault" | "stopPropagation">,
-  code: string,
-): void {
-  event.preventDefault();
-  event.stopPropagation();
-  dismissSpotlight(code);
-  notifyDismissChange();
-}
-
-/**
- * Cards of the set the collection covers, by the same rule as set completion
- * on /me: an alt art owned from another set fills its slot too.
- */
-export function spotlightOwnedCount(
-  collection: Collection,
-  cards: CompletionCard[],
-  otherPrints: CompletionCard[],
-): number {
-  const ownedIds = ownedCardIds(collection, [...cards, ...otherPrints]);
-  return computeCompletion(collection, cards, ownedIds).owned;
-}
-
-// --- Banner -------------------------------------------------------------------
+import {
+  handleDismissClick,
+  spotlightOwnedCount,
+  spotlightProgressText,
+  useSpotlightDismissed,
+} from "./spotlight-state";
 
 export function SetSpotlight({ data }: { data: SpotlightData }) {
   const dismissed = useSpotlightDismissed(data.code);
@@ -136,15 +65,6 @@ export type SetSpotlightViewProps = {
   onDismiss: (event: MouseEvent<HTMLButtonElement>) => void;
 };
 
-/** "12 / 236 collected" signed in, "236 cards" signed out. */
-export function spotlightProgressText(
-  owned: number | null,
-  total: number,
-): string {
-  if (owned === null) return `${total} ${total === 1 ? "card" : "cards"}`;
-  return `${owned} / ${total} collected`;
-}
-
 export function SetSpotlightView({
   code,
   setName,
@@ -184,12 +104,12 @@ export function SetSpotlightView({
             {code} · Released{" "}
             <time dateTime={releaseDate.slice(0, 10)}>{released}</time>
           </p>
-          <div className="mt-3 flex max-w-sm items-center gap-3">
+          <div className="mt-3 flex max-w-sm flex-col-reverse gap-1.5 sm:flex-row sm:items-center sm:gap-3">
             {owned !== null ? (
               <Progress
                 value={owned}
                 max={Math.max(total, 1)}
-                className="h-2 flex-1"
+                className="h-2 sm:flex-1"
                 indicatorClassName="bg-emerald-500 dark:bg-emerald-400"
                 aria-label={`${setName} collection progress`}
               />
