@@ -10,7 +10,13 @@ import {
 } from "react";
 import { Set } from "@/prisma/generated/client/client";
 import { fetchCards } from "@/server/actions";
+import { hasClientSession } from "@/lib/auth/client";
+import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import { cn } from "@/lib/utils";
+import {
+  effectsSearchFailure,
+  resolveCatalogAction,
+} from "./resolve-catalog-action";
 import { CardGrid } from "./CardGrid";
 import { SearchBox, type SearchMode } from "./SearchBox";
 import { FilterBar } from "./FilterBar";
@@ -436,13 +442,22 @@ export function CardBrowserClient({
           }));
 
         if (!usesEffectsApi(next)) {
-          const page = await fetchCards(catalogParams(next, tradeableOnly));
+          const outcome = await resolveCatalogAction(
+            () => fetchCards(catalogParams(next, tradeableOnly)),
+            hasClientSession,
+          );
           if (seq !== requestSeq.current) return;
-          const cards = page.cards as CardWithSet[];
+          if (!outcome.ok) {
+            // An ended session goes to sign-in and comes back to this page.
+            if (outcome.signedOut) redirectToSignIn();
+            else show({ error: outcome.error });
+            return;
+          }
+          const cards = outcome.value.cards as CardWithSet[];
           show({
             cards,
-            cursor: page.nextCursor,
-            total: page.total ?? cards.length,
+            cursor: outcome.value.nextCursor,
+            total: outcome.value.total ?? cards.length,
           });
           return;
         }
@@ -452,7 +467,9 @@ export function CardBrowserClient({
           const data = (await res.json()) as EffectsResponse;
           if (seq !== requestSeq.current) return;
           if (!res.ok) {
-            show({ error: data.error ?? "Search failed" });
+            const fail = effectsSearchFailure(res.status, data.error);
+            if (fail.signedOut) redirectToSignIn();
+            else show({ error: fail.error });
             return;
           }
           const found = data.cards ?? [];
@@ -482,13 +499,22 @@ export function CardBrowserClient({
   const loadPage = useCallback(
     async (cursor: number): Promise<CardPage> => {
       if (!usesEffectsApi(resultView)) {
-        const page = await fetchCards({
-          ...catalogParams(resultView, tradeableOnly),
-          cursor,
-        });
+        const outcome = await resolveCatalogAction(
+          () =>
+            fetchCards({
+              ...catalogParams(resultView, tradeableOnly),
+              cursor,
+            }),
+          hasClientSession,
+        );
+        if (!outcome.ok) {
+          if (outcome.signedOut) redirectToSignIn();
+          else setResults((prev) => ({ ...prev, error: outcome.error }));
+          return { cards: [], nextOffset: null };
+        }
         return {
-          cards: page.cards as CardWithSet[],
-          nextOffset: page.nextCursor,
+          cards: outcome.value.cards as CardWithSet[],
+          nextOffset: outcome.value.nextCursor,
         };
       }
       const done = { cards: [], nextOffset: null };
@@ -497,7 +523,11 @@ export function CardBrowserClient({
       try {
         const res = await postEffectsSearch(resultView, tradeableOnly, cursor);
         const data = (await res.json()) as EffectsResponse;
-        if (!res.ok) return done;
+        if (!res.ok) {
+          const fail = effectsSearchFailure(res.status, data.error);
+          if (fail.signedOut) redirectToSignIn();
+          return done;
+        }
         const found = data.cards ?? [];
         return {
           cards: found.map((c) => searchResultToCardWithSet(c, sets)),
@@ -715,7 +745,9 @@ export function CardBrowserClient({
       ) : null}
 
       {results.error ? (
-        <p className="text-destructive text-sm">{results.error}</p>
+        <p className="text-destructive text-sm" data-testid="catalog-error">
+          {results.error}
+        </p>
       ) : null}
 
       {showResults && results.cards.length === 0 ? (
@@ -766,7 +798,6 @@ export function CardBrowserClient({
           detail={detail.detail}
           loading={detail.loading}
           error={detail.error}
-          signedOut={detail.signedOut}
           shareUrl={detail.shareUrl}
         />
       ) : null}
