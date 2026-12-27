@@ -42,7 +42,7 @@
     "@tailwindcss/postcss": "^4.3.4",
     "@upstash/redis": "^1.41.0",
     "@vercel/blob": "^3.0.0",
-    "ai": "^7.0.170",
+    "ai": "^7.1.21",
     "babel-plugin-react-compiler": "^1.0.0",
     "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
