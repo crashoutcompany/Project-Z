@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { catalogCacheStamp } from "@/lib/catalog-cache";
 import prisma from "@/prisma/db";
 import type { Prisma } from "@/prisma/generated/client/client";
 import {
@@ -50,18 +51,21 @@ function catalogWhere(params: CatalogPageParams): Prisma.CardWhereInput {
 export async function loadCatalogPage(params: CatalogPageParams) {
   // Free-text searches are unbounded, so only the fixed filter combinations are
   // cached; the rest go straight to the database.
-  return params.search ? queryCatalogPage(params) : cachedCatalogPage(params);
+  return params.search
+    ? queryCatalogPage(params)
+    : cachedCatalogPage(params, await catalogCacheStamp());
 }
 
 /**
  * Pure catalog read (no session, cookies or headers), so it is safe to cache.
- * Cards only change on an import, which needs a redeploy (a new build drops
- * the cache) or `revalidateTag("catalog")`; `days` bounds staleness otherwise.
+ * `stamp` is part of the cache key so an import (new sets/cards) misses
+ * immediately; `days` still bounds staleness if the stamp query is wrong.
  */
-async function cachedCatalogPage(params: CatalogPageParams) {
+async function cachedCatalogPage(params: CatalogPageParams, stamp: string) {
   "use cache";
   cacheTag("catalog");
   cacheLife("days");
+  void stamp;
   return queryCatalogPage(params);
 }
 

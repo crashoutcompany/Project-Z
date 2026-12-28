@@ -66,9 +66,19 @@ const count = vi.fn(async ({ where }: Pick<Args, "where">) => {
   return (await findMany({ where })).length;
 });
 
+const setCount = vi.fn(async () => 1);
+const cardAggregate = vi.fn(async () => ({
+  _max: { updatedAt: new Date("2026-01-01T00:00:00.000Z") },
+}));
+
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
-vi.mock("@/prisma/db", () => ({ default: { card: { findMany, count } } }));
+vi.mock("@/prisma/db", () => ({
+  default: {
+    card: { findMany, count, aggregate: cardAggregate },
+    set: { count: setCount },
+  },
+}));
 
 const { loadCatalogPage } = await import("./catalog-page");
 
@@ -115,6 +125,8 @@ async function allPages(params: Parameters<typeof loadCatalogPage>[0]) {
 describe("loadCatalogPage", () => {
   beforeEach(() => {
     findMany.mockClear();
+    setCount.mockClear();
+    cardAggregate.mockClear();
     table = [
       card(1, "Pikachu ex", "UR"),
       card(2, "Bulbasaur", "C"),
@@ -220,5 +232,17 @@ describe("loadCatalogPage", () => {
     const page = await loadCatalogPage({ limit: 20, search: "mewtwo" });
     expect(page).toEqual({ cards: [], nextCursor: null, total: 0 });
     expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a catalog stamp before serving a cached filter page", async () => {
+    await loadCatalogPage({ limit: 20 });
+    expect(setCount).toHaveBeenCalled();
+    expect(cardAggregate).toHaveBeenCalledWith({ _max: { updatedAt: true } });
+  });
+
+  it("skips the stamp on free-text search", async () => {
+    await loadCatalogPage({ limit: 20, search: "pikachu" });
+    expect(setCount).not.toHaveBeenCalled();
+    expect(cardAggregate).not.toHaveBeenCalled();
   });
 });

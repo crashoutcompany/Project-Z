@@ -1,15 +1,17 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { catalogCacheStamp } from "@/lib/catalog-cache";
 import prisma from "@/prisma/db";
 import { loadCatalogPage } from "@/lib/catalog-page";
 import type { CardWithSet } from "./types";
 
 const INITIAL_LIMIT = 20;
 
-/** Every set; a pure catalog read, cached until the next import/deploy. */
-async function loadSets() {
+/** Every set; a pure catalog read, cached until the catalog stamp changes. */
+async function loadSets(stamp: string) {
   "use cache";
   cacheTag("catalog");
   cacheLife("days");
+  void stamp;
   return prisma.set.findMany({ orderBy: { id: "asc" } });
 }
 
@@ -24,7 +26,7 @@ export async function loadCardCatalog({
   tradeableOnly?: boolean;
   setCode?: string;
 } = {}) {
-  const sets = await loadSets();
+  const sets = await loadSets(await catalogCacheStamp());
 
   if (sets.length === 0) {
     return {

@@ -12,6 +12,8 @@ const {
   getSession,
   redirect,
   setFindMany,
+  setCount,
+  cardAggregate,
 } = vi.hoisted(() => ({
   findMany: vi.fn(),
   count: vi.fn(async () => 0),
@@ -21,14 +23,18 @@ const {
   getSession: vi.fn(),
   redirect: vi.fn(),
   setFindMany: vi.fn(),
+  setCount: vi.fn(async () => 1),
+  cardAggregate: vi.fn(async () => ({
+    _max: { updatedAt: new Date("2026-01-01T00:00:00.000Z") },
+  })),
 }));
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 vi.mock("@/prisma/db", () => ({
   default: {
-    card: { findMany, count, findUnique, findFirst },
-    set: { findMany: setFindMany },
+    card: { findMany, count, findUnique, findFirst, aggregate: cardAggregate },
+    set: { findMany: setFindMany, count: setCount },
   },
 }));
 

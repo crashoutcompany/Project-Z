@@ -2,13 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setFindMany = vi.fn();
 const cardFindMany = vi.fn();
+const setCount = vi.fn(async () => 2);
+const cardAggregate = vi.fn(async () => ({
+  _max: { updatedAt: new Date("2026-01-01T00:00:00.000Z") },
+}));
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 vi.mock("@/prisma/db", () => ({
   default: {
-    set: { findMany: setFindMany },
-    card: { findMany: cardFindMany },
+    set: { findMany: setFindMany, count: setCount },
+    card: { findMany: cardFindMany, aggregate: cardAggregate },
   },
 }));
 
