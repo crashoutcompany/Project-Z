@@ -9,6 +9,11 @@ import {
 } from "@/lib/card-detail";
 import { loadCatalogPage } from "@/lib/catalog-page";
 import { RARITY_CODES } from "@/lib/rarity";
+import {
+  PRINT_KEY_ATTACK_SELECT,
+  PRINT_KEY_EFFECT_SELECT,
+} from "@/lib/search/dedupe";
+import { printGroupKey, printGroupsByKey } from "@/lib/search/print-group";
 import { ENERGY_TYPES } from "@/lib/search/tags";
 import { Card, Set } from "@/prisma/generated/client/client";
 import prisma from "@/prisma/db";
@@ -61,12 +66,21 @@ const fetchCardsSchema = z.object({
   showDuplicates: z.boolean().default(false),
 });
 
-export type FetchCardsResult = {
-  cards: Card[];
+export type FetchCardsOk = {
+  status: "ok";
+  /** `printGroupKey` is omitted from default card reads (prisma/db.ts). */
+  cards: Omit<Card, "printGroupKey">[];
   nextCursor: number | null;
   /** Every matching card; only on the first page (no cursor). */
   total: number | null;
 };
+
+/**
+ * `signed_out` is a result rather than a thrown error: production strips
+ * server action error messages, and the catalog must not take the page down
+ * to the error boundary when a session expires mid-browse.
+ */
+export type FetchCardsResult = FetchCardsOk | { status: "signed_out" };
 
 /**
  * Fetches cards with cursor-based pagination, set, name, type and rarity
@@ -79,9 +93,11 @@ export type FetchCardsResult = {
 export const fetchCards = async (
   params: FetchCardsParams,
 ): Promise<FetchCardsResult> => {
-  // Server actions are public POST endpoints, so never trust the client's
-  // shape or page size.
-  return loadCatalogPage(fetchCardsSchema.parse(params));
+  // Server actions are public POST endpoints, so require a session and never
+  // trust the client's shape or page size.
+  if (!(await getSession(await headers()))) return { status: "signed_out" };
+  const page = await loadCatalogPage(fetchCardsSchema.parse(params));
+  return { status: "ok", ...page };
 };
 
 export type FetchCardDetailInput = {
@@ -132,14 +148,27 @@ export const fetchCardDetail = async (
 };
 
 export type SetWithCards = Set & {
-  cards: Array<{ id: number; rarity: string; name: string; number: number }>;
+  cards: Array<{
+    id: number;
+    rarity: string;
+    name: string;
+    number: number;
+    /** Lowest card ID among every print of this card, across all sets. */
+    printGroup: number;
+  }>;
 };
 
 /**
  * Fetches all sets with their cards for the collection page.
- * Only includes id, rarity, name, and number for each card (enough for completion stats).
+ * Only includes id, rarity, name, number, and print group for each card
+ * (enough for completion stats, where an owned alt art covers the card).
+ *
+ * Print groups come from the stored `Card.printGroupKey`, set on import. Cards
+ * not yet backfilled fall back to computing the key from their attacks and
+ * effects, which loads that text for those cards only.
  */
 export const fetchSetsWithCards = async (): Promise<SetWithCards[]> => {
+  if (!(await getSession(await headers()))) throw new Error("Unauthorized");
   const sets = await prisma.set.findMany({
     orderBy: { id: "asc" },
     include: {
@@ -149,10 +178,48 @@ export const fetchSetsWithCards = async (): Promise<SetWithCards[]> => {
           rarity: true,
           name: true,
           number: true,
+          printGroupKey: true,
         },
         orderBy: { number: "asc" },
       },
     },
   });
-  return sets;
+
+  const cards = sets.flatMap((set) => set.cards);
+  const missingIds = cards
+    .filter((card) => card.printGroupKey === null)
+    .map((card) => card.id);
+  const computedKeys = new Map<number, string>();
+  if (missingIds.length > 0) {
+    const unkeyed = await prisma.card.findMany({
+      where: { id: { in: missingIds } },
+      select: {
+        id: true,
+        name: true,
+        attacks: { select: PRINT_KEY_ATTACK_SELECT },
+        effects: { select: PRINT_KEY_EFFECT_SELECT },
+      },
+    });
+    for (const card of unkeyed) computedKeys.set(card.id, printGroupKey(card));
+  }
+
+  const groups = printGroupsByKey(
+    cards.map(({ id, printGroupKey: stored }) => ({
+      id,
+      // A card missing from the fallback query (deleted mid-request) only
+      // groups with itself.
+      printGroupKey: stored ?? computedKeys.get(id) ?? `card:${id}`,
+    })),
+  );
+
+  return sets.map(({ cards, ...set }) => ({
+    ...set,
+    cards: cards.map(({ id, rarity, name, number }) => ({
+      id,
+      rarity,
+      name,
+      number,
+      printGroup: groups.get(id)!,
+    })),
+  }));
 };

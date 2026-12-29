@@ -32,7 +32,7 @@ export function CatalogShell({
           <p className="mb-3 inline-flex items-center rounded-full bg-red-500/10 px-3 py-1 text-xs font-medium tracking-wide text-red-600 uppercase dark:text-red-400">
             {eyebrow}
           </p>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight break-words sm:text-4xl">
             {title}
           </h1>
           <p className="text-muted-foreground mt-2 max-w-2xl text-base text-pretty">

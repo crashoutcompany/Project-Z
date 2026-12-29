@@ -29,6 +29,11 @@ describe("set-map and card id parsing", () => {
     expect(parseCardId("P-C-13")).toEqual({ setCode: "P-C", number: 13 });
   });
 
+  it("parses the SP1 special pack and C2 card ids", () => {
+    expect(parseCardId("SP1-30")).toEqual({ setCode: "SP1", number: 30 });
+    expect(parseCardId("C2-132")).toEqual({ setCode: "C2", number: 132 });
+  });
+
   it("throws on invalid card_id format", () => {
     expect(() => parseCardId("invalid")).toThrow(/Invalid card_id format/);
   });
@@ -43,6 +48,11 @@ describe("set-map and card id parsing", () => {
     expect(getSetInfo("B4b").name).toBe("Deluxe Pack: Mega");
     expect(getSetInfo("C1").name).toBe("Dual Fusion");
     expect(getSetInfo("P-C").name).toBe("Promo-C");
+  });
+
+  it("maps the C2 and SP1 sets", () => {
+    expect(getSetInfo("C2").name).toBe("Legend of the Silver Ocean");
+    expect(getSetInfo("SP1").name).toBe("First Partners");
   });
 
   it("throws on unknown set code", () => {

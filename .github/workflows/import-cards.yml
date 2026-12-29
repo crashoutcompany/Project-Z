@@ -1,0 +1,78 @@
+name: Import Cards
+
+# Runs the create-only production card import when a new set lands on main
+# (the pin or the set map changed). It never passes --full, so existing cards
+# are left untouched; only cards missing from the database are written.
+#
+# One-time setup: create a GitHub "production" environment restricted to the
+# main branch, with the secrets DATABASE_URL and BLOB_READ_WRITE_TOKEN.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/lib/source-pin.ts
+      - scripts/lib/set-map.ts
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run pnpm import:cards:dry without writing to DB or Blob"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-cards-prod
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      # Manual runs default to a dry run; pushes to main always import.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+      # Placeholder only: `postinstall` runs `prisma generate`, which needs
+      # DATABASE_URL to be set but never connects. The real secrets are scoped
+      # to the steps below, so dependency install scripts cannot read them.
+      - name: Install dependencies
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ci?schema=public
+        run: pnpm install --frozen-lockfile
+      - name: Check required secrets
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::DATABASE_URL is not set. Add it as a secret on the 'production' environment."
+            exit 1
+          fi
+          if [ "$DRY_RUN" != "true" ] && [ -z "$BLOB_READ_WRITE_TOKEN" ]; then
+            echo "::error::BLOB_READ_WRITE_TOKEN is not set. Add it as a secret on the 'production' environment (required unless this is a dry run)."
+            exit 1
+          fi
+      - name: Import cards (dry run)
+        if: env.DRY_RUN == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm import:cards:dry
+      # Create-only: never add --full here.
+      - name: Import cards
+        if: env.DRY_RUN != 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: pnpm import:cards

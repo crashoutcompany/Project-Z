@@ -25,6 +25,8 @@ function cardRefs(page: Page) {
 async function pickSecondSet(page: Page) {
   await page.getByRole("combobox", { name: "Filter by set" }).click();
   const options = page.getByRole("option");
+  // The popover mounts after the click; count only once the list is there.
+  await expect(options.first()).toBeVisible();
   const option = options.nth((await options.count()) - 2);
   const code = (await option.locator("span").first().textContent())!.trim();
   const name = (await option.locator("span").last().textContent())!.trim();
@@ -164,10 +166,16 @@ test("the search and filter bar stays on screen while scrolling", async ({
 }) => {
   await catalogCardNames(page);
   const toolbar = page.getByTestId("search-toolbar");
-  await page.mouse.wheel(0, 1500);
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY))
-    .toBeGreaterThan(500);
+  // The first page is short and the grid keeps growing as images lay out and
+  // infinite scroll appends cards, so one wheel gets clamped to whatever
+  // height exists at that moment. Keep scrolling to the bottom, which also
+  // loads more cards, until we are well past the toolbar's resting place.
+  await expect(async () => {
+    await page.evaluate(() =>
+      window.scrollTo(0, document.scrollingElement?.scrollHeight ?? 0),
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  }).toPass();
   await expect(toolbar).toHaveAttribute("data-stuck", "true");
   const box = await toolbar.boundingBox();
   // Pinned just under the 64px navbar.
@@ -200,7 +208,18 @@ test("tapping a card opens its detail sheet and a shareable link", async ({
   await expect(page.getByTestId("card-detail-sheet")).toHaveCount(0);
 });
 
-test("an expired session keeps the card art and asks to sign in", async ({
+test("an expired session sends a catalog search to sign-in", async ({
+  page,
+  context,
+}) => {
+  const [name] = await catalogCardNames(page);
+  await context.clearCookies();
+
+  await page.getByPlaceholder("Search by name...").fill(name);
+  await expect(page).toHaveURL(/\/signin\?next=%2Fdex/);
+});
+
+test("an expired session sends the card sheet to sign-in", async ({
   page,
   context,
 }) => {
@@ -208,14 +227,7 @@ test("an expired session keeps the card art and asks to sign in", async ({
   await context.clearCookies();
 
   await catalogCards(page).first().click();
-  const sheet = page.getByTestId("card-detail-sheet");
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator("img")).toBeVisible();
-  await expect(sheet.getByTestId("card-detail-sign-in")).toBeVisible();
-  await expect(sheet.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-    "href",
-    /^\/signin\?next=%2Fdex%3F/,
-  );
+  await expect(page).toHaveURL(/\/signin\?next=%2Fdex%3F/);
 });
 
 test.describe("on a 390px phone", () => {

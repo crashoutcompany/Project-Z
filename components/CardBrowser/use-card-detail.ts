@@ -1,27 +1,14 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { authClient } from "@/lib/auth/client";
+import { hasClientSession } from "@/lib/auth/client";
+import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import type { CardDetail } from "@/lib/card-detail";
 import { formatCardRef } from "@/lib/deck-url";
 import { buildDexCardPath, replaceDexSearchParams } from "@/lib/dex-url";
 import { fetchCardDetail } from "@/server/actions";
 import { previewFromCard } from "./card-mappers";
 import type { CardWithSet } from "./types";
-
-/**
- * The auth proxy answers a signed-out server action POST with a redirect to
- * the sign-in page, so the action rejects instead of returning `signed_out`.
- * Ask the auth API (not behind the proxy) whether that is what happened.
- */
-async function hasSession(): Promise<boolean> {
-  try {
-    const { data, error } = await authClient.getSession();
-    return Boolean(data) || Boolean(error);
-  } catch {
-    return true;
-  }
-}
 
 type UseCardDetailOptions = {
   initialDetail: CardDetail | null;
@@ -43,7 +30,6 @@ export function useCardDetail({
   const [detail, setDetail] = useState<CardDetail | null>(initialDetail);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [signedOut, setSignedOut] = useState(false);
 
   const openCard = useCallback(
     (card: CardWithSet) => {
@@ -51,7 +37,6 @@ export function useCardDetail({
       setOpen(true);
       setDetail(previewFromCard(card));
       setError(null);
-      setSignedOut(false);
       setLoading(true);
       // Only the card: `?set=` narrows the browser on reload, and opening a
       // card should not change what the browser lists.
@@ -63,16 +48,17 @@ export function useCardDetail({
       void fetchCardDetail({ id: card.id })
         .then((result) => {
           if (seq !== detailSeq.current) return;
-          // Signed-out and missing cards keep the preview's art and facts.
+          // An ended session goes to sign-in and comes back to this card
+          // (`?card=` is already in the URL); a missing card keeps the preview.
           if (result.status === "ok") setDetail(result.detail);
-          else if (result.status === "signed_out") setSignedOut(true);
+          else if (result.status === "signed_out") redirectToSignIn();
           else setError("Card not found");
         })
         .catch(async () => {
-          const signedIn = await hasSession();
+          const signedIn = await hasClientSession();
           if (seq !== detailSeq.current) return;
           if (signedIn) setError("Couldn't load this card");
-          else setSignedOut(true);
+          else redirectToSignIn();
         })
         .finally(() => {
           if (seq !== detailSeq.current) return;
@@ -98,7 +84,6 @@ export function useCardDetail({
     detail,
     loading,
     error,
-    signedOut,
     shareUrl,
     openCard,
     onOpenChange,

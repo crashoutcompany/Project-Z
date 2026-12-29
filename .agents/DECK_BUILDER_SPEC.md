@@ -100,6 +100,8 @@ A2b Shining Revelry         B1a  Crimson Blaze            B4  Ruler of the Skies
 A3  Celestial Guardians     B2   Fantastical Parade       B4a Team Rocket's Ambition
 A3a Extradimensional Crisis B2a  Paldean Wonders          B4b Deluxe Pack: Mega
 A3b Eevee Grove                                           C1  Dual Fusion
+                                                          C2  Legend of the Silver Ocean
+                                                          SP1 First Partners
                                                           P-A Promo-A
                                                           P-B Promo-B
                                                           P-C Promo-C
