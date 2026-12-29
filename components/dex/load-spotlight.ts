@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { catalogCacheStamp } from "@/lib/catalog-cache";
 import prisma from "@/prisma/db";
 import type { CompletionCard } from "@/lib/collection";
 import { pickPreviewCards, pickSpotlightSet } from "@/lib/set-spotlight";
@@ -27,9 +28,14 @@ export type SpotlightData = {
  * A pure catalog read, cached like the rest of the catalog.
  */
 export async function loadSpotlight(): Promise<SpotlightData | null> {
+  return cachedSpotlight(await catalogCacheStamp());
+}
+
+async function cachedSpotlight(stamp: string): Promise<SpotlightData | null> {
   "use cache";
   cacheTag("catalog");
   cacheLife("days");
+  void stamp;
 
   const sets = await prisma.set.findMany({
     select: { id: true, code: true, setName: true, releaseDate: true },
