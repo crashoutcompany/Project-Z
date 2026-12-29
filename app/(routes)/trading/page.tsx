@@ -60,8 +60,16 @@ async function TradingPageContent() {
       <Button href="/trading/create" className="active:scale-[0.97]">
         Make a trade
       </Button>
-      <TradeContainer trades={userTrades} title="Your Trades" />
-      <TradeContainer trades={allTrades} title="Public Trades" />
+      <TradeContainer
+        trades={userTrades}
+        title="Your Trades"
+        emptyMessage="You have no trades yet. Make a trade to get started."
+      />
+      <TradeContainer
+        trades={allTrades}
+        title="Public Trades"
+        emptyMessage="No public trades yet. Check back later."
+      />
     </>
   );
 }
@@ -79,28 +87,36 @@ const Gameboy = () => {
 const TradeContainer = ({
   trades,
   title,
+  emptyMessage,
 }: {
   trades: Trade[];
   title: string;
+  emptyMessage: string;
 }) => {
   return (
     <div className="my-8">
       <H2>{title}</H2>
-      <div className="w-full rounded-lg border border-white">
-        <div className="flex flex-col items-center justify-center">
-          {trades.map((trade) => (
-            <div
-              key={trade.id}
-              className="m-2 flex w-full items-center justify-between rounded-lg border border-white bg-gray-800 p-4"
-            >
-              <div className="flex flex-col">
-                <span>{trade.id}</span>
-                <span>{trade.isSeeking}</span>
-              </div>
-            </div>
-          ))}
+      {trades.length === 0 ? (
+        <div className="rounded-2xl border border-dashed py-12 text-center">
+          <p className="text-muted-foreground">{emptyMessage}</p>
         </div>
-      </div>
+      ) : (
+        <div className="w-full rounded-lg border border-white">
+          <div className="flex flex-col items-center justify-center">
+            {trades.map((trade) => (
+              <div
+                key={trade.id}
+                className="m-2 flex w-full items-center justify-between rounded-lg border border-white bg-gray-800 p-4"
+              >
+                <div className="flex flex-col">
+                  <span>{trade.id}</span>
+                  <span>{trade.isSeeking}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
