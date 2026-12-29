@@ -35,9 +35,7 @@ describe("safeAuthReturnPath", () => {
   it("rejects paths that normalize to a protocol-relative URL", () => {
     expect(safeAuthReturnPath("/.//evil.example", SIGN_IN)).toBeNull();
     expect(safeAuthReturnPath("/a/..//evil.example", SIGN_IN)).toBeNull();
-    expect(
-      safeAuthReturnPath("/dex/.././/evil.example/x", SIGN_IN),
-    ).toBeNull();
+    expect(safeAuthReturnPath("/dex/.././/evil.example/x", SIGN_IN)).toBeNull();
     expect(safeAuthReturnPath("/./signin", SIGN_IN)).toBeNull();
   });
 
