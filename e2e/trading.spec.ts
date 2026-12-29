@@ -49,3 +49,15 @@ test("a card moves between lists instead of duplicating", async ({ page }) => {
   await catalogCards(page).first().click();
   await expect(giveTab).toHaveText("Give (0)");
 });
+
+test("trading page shows empty states when there are no trades", async ({
+  page,
+}) => {
+  await page.goto("/trading");
+  await expect(
+    page.getByText("You have no trades yet. Make a trade to get started."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No public trades yet. Check back later."),
+  ).toBeVisible();
+});
