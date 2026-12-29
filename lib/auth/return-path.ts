@@ -30,6 +30,11 @@ export function safeAuthReturnPath(
     return null;
   }
 
+  // URL parsing resolves dot segments, so "/.//evil.example" or
+  // "/a/..//evil.example" become "//evil.example". Check the normalized path
+  // too, or the result is a protocol-relative redirect to another host.
+  if (parsed.pathname.startsWith("//")) return null;
+
   if (
     parsed.pathname === signInPath ||
     parsed.pathname.startsWith(`${signInPath}/`)
