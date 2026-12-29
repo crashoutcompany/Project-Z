@@ -32,6 +32,19 @@ describe("safeAuthReturnPath", () => {
     expect(safeAuthReturnPath(null, SIGN_IN)).toBeNull();
   });
 
+  it("rejects paths that normalize to a protocol-relative URL", () => {
+    expect(safeAuthReturnPath("/.//evil.example", SIGN_IN)).toBeNull();
+    expect(safeAuthReturnPath("/a/..//evil.example", SIGN_IN)).toBeNull();
+    expect(safeAuthReturnPath("/dex/.././/evil.example/x", SIGN_IN)).toBeNull();
+    expect(safeAuthReturnPath("/./signin", SIGN_IN)).toBeNull();
+  });
+
+  it("still allows ordinary dot segments that stay on this site", () => {
+    expect(safeAuthReturnPath("/dex/../builder?v=1", SIGN_IN)).toBe(
+      "/builder?v=1",
+    );
+  });
+
   it("drops hash fragments and rejects control characters", () => {
     expect(safeAuthReturnPath("/builder?v=1#tray", SIGN_IN)).toBe(
       "/builder?v=1",
