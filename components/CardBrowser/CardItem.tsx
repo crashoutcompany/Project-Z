@@ -8,6 +8,7 @@ import { CardItemProps } from "./types";
 import { Check } from "lucide-react";
 import { getRarityInfo } from "@/lib/rarity";
 import { RaritySymbol } from "./RarityFilter";
+import { CollectionBadge } from "./CollectionToggle";
 
 type SelectionState = CardItemProps["selectionState"];
 type ActiveSelection = Exclude<SelectionState, "none">;
@@ -70,7 +71,7 @@ function RarityBadge({ rarity }: { rarity: string }) {
       title={getRarityInfo(rarity).name}
       className="absolute bottom-1.5 left-1.5 flex h-5 items-center rounded-full bg-black/70 px-1.5 text-[11px] font-semibold text-white"
     >
-      <RaritySymbol rarity={rarity} className="[&_svg]:size-3" />
+      <RaritySymbol rarity={rarity} className="h-3" />
       <span className="sr-only">{getRarityInfo(rarity).name}</span>
     </div>
   );
@@ -91,24 +92,29 @@ export const CardItem = memo(function CardItem({
   count = 0,
   priority = false,
   onClick,
+  showCollection = false,
 }: CardItemProps) {
   const interactive = Boolean(onClick);
   const className = cardClassName({ interactive, selectionState, count });
 
   const media = (
     <>
-      <LazyImage
-        title={card.name}
-        className="h-auto w-full rounded-xl select-none"
-        alt={card.name}
-        src={card.imageUrl}
-        width={200}
-        height={280}
-        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
-        priority={priority}
-        loading={priority ? "eager" : "lazy"}
-        draggable={false}
-      />
+      {/* Reserves the card's shape, so a tile keeps its height while the
+          image loads or if it fails. */}
+      <div className="aspect-[200/280] w-full overflow-hidden rounded-xl">
+        <LazyImage
+          title={card.name}
+          className="size-full rounded-xl object-cover select-none"
+          alt={card.name}
+          src={card.imageUrl}
+          width={200}
+          height={280}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 200px"
+          priority={priority}
+          loading={priority ? "eager" : "lazy"}
+          draggable={false}
+        />
+      </div>
       {selectionState !== "none" ? (
         <SelectionCheck selection={selectionState} />
       ) : null}
@@ -117,14 +123,11 @@ export const CardItem = memo(function CardItem({
     </>
   );
 
-  if (!interactive) {
-    return <div className={className}>{media}</div>;
-  }
-
-  return (
+  const tile = interactive ? (
     <button
       type="button"
       onClick={onClick}
+      data-catalog-card=""
       data-card-ref={formatCardRef(card.set.code, card.number)}
       aria-label={selectable ? card.name : `View ${card.name} details`}
       aria-haspopup={selectable ? undefined : "dialog"}
@@ -132,5 +135,20 @@ export const CardItem = memo(function CardItem({
     >
       {media}
     </button>
+  ) : (
+    <div data-catalog-card="" className={className}>
+      {media}
+    </div>
+  );
+
+  if (!showCollection) return tile;
+
+  // The badge is its own button, so it sits beside the card button: a button
+  // nested in a button is invalid HTML and breaks hydration.
+  return (
+    <div className="relative">
+      {tile}
+      <CollectionBadge cardId={card.id} />
+    </div>
   );
 });

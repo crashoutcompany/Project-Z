@@ -43,7 +43,8 @@ const GATED_PAGES: InstantPage[] = [
   },
   {
     path: "/me",
-    heading: "Me Page",
+    // The cached catalog read (Z-8) puts the stats in the static shell.
+    heading: "My Collection",
   },
 ];
 

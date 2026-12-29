@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { executeSearch, parseQueryToFilter, validateQuery } from "@/lib/search";
 import { isRarityCode } from "@/lib/rarity";
-import { clientKeyFromRequest, rateLimit } from "@/lib/rate-limit";
+import { getSession } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
+import { FilterJSONSchema, type FilterJSON } from "@/lib/search/filter-schema";
 import { withoutTags } from "@/lib/search/filter-tags";
 import { ENERGY_TYPES, isTag } from "@/lib/search/tags";
 
 const MAX_LIMIT = 100;
 // Matches the scan cap in executeSearch: nothing ranks beyond it.
 const MAX_OFFSET = 2000;
+const MAX_SET_IDS = 200;
 
 // Search is debounced client-side (300ms), so a human typing rarely exceeds a
 // few requests per second. This ceiling exists to stop unique-query flooding
@@ -68,8 +71,44 @@ function readRarities(
   return { ok: true, rarities: [...new Set(raw as string[])] };
 }
 
+/** Set ids picked in the UI, deduplicated. */
+function readSetIds(
+  body: Record<string, unknown>,
+): { ok: true; setIds: number[] } | { ok: false; error: string } {
+  const raw = body.setIds;
+  if (raw === undefined) return { ok: true, setIds: [] };
+  if (
+    !Array.isArray(raw) ||
+    raw.length > MAX_SET_IDS ||
+    raw.some((id) => !Number.isSafeInteger(id) || (id as number) <= 0)
+  ) {
+    return { ok: false, error: "setIds must be an array of set ids" };
+  }
+  return { ok: true, setIds: [...new Set(raw as number[])] };
+}
+
+/**
+ * What a restored recent or saved search parsed to, so it reruns without
+ * parsing (and an LLM call) and returns the same cards.
+ */
+function readFilter(
+  body: Record<string, unknown>,
+): { ok: true; filter: FilterJSON | null } | { ok: false; error: string } {
+  if (body.filter === undefined) return { ok: true, filter: null };
+  const parsed = FilterJSONSchema.safeParse(body.filter);
+  return parsed.success
+    ? { ok: true, filter: parsed.data }
+    : { ok: false, error: "filter is not a valid FilterJSON" };
+}
+
 export async function POST(request: Request) {
-  const rl = rateLimit(clientKeyFromRequest(request), RATE_LIMIT);
+  // The proxy skips /api, so the route checks the session itself.
+  const session = await getSession(request.headers);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = await rateLimit(`search:${session.user.id}`, RATE_LIMIT);
   if (!rl.ok) {
     return NextResponse.json(
       { error: "Too many search requests. Please slow down." },
@@ -127,13 +166,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: raritiesResult.error }, { status: 400 });
   }
   const { rarities } = raritiesResult;
+  const setIdsResult = readSetIds(payload);
+  if (!setIdsResult.ok) {
+    return NextResponse.json({ error: setIdsResult.error }, { status: 400 });
+  }
+  const { setIds } = setIdsResult;
   const showDuplicates = readBool(payload, "showDuplicates");
+  const filterResult = readFilter(payload);
+  if (!filterResult.ok) {
+    return NextResponse.json({ error: filterResult.error }, { status: 400 });
+  }
 
   const query = typeof payload.query === "string" ? payload.query : null;
-  // A tag-, type- or rarity-only search (picked in the UI, nothing typed)
+  // A tag-, type-, rarity- or set-only search (picked in the UI, nothing typed)
   // needs no query.
   const tagOnly =
-    tags.length + types.length + rarities.length > 0 && !query?.trim();
+    tags.length + types.length + rarities.length + setIds.length > 0 &&
+    !query?.trim();
   if (query === null && !tagOnly) {
     return NextResponse.json(
       { error: "Missing string field: query" },
@@ -158,9 +207,11 @@ export async function POST(request: Request) {
   const tradeableOnly = readBool(payload, "tradeableOnly");
 
   try {
-    const parsed = validated
-      ? await parseQueryToFilter(validated.normalized)
-      : { filter: { surface: "any" as const }, cached: false, source: "tags" };
+    const parsed = !validated
+      ? { filter: { surface: "any" as const }, cached: false, source: "tags" }
+      : filterResult.filter
+        ? { filter: filterResult.filter, cached: true, source: "client" }
+        : await parseQueryToFilter(validated.normalized);
     const filter = withoutTags(parsed.filter, excludeTags);
     const result = await executeSearch(filter, {
       limit,
@@ -169,6 +220,7 @@ export async function POST(request: Request) {
       ...(tags.length ? { tags, tagMode } : {}),
       ...(types.length ? { types } : {}),
       ...(rarities.length ? { rarities } : {}),
+      ...(setIds.length ? { setIds } : {}),
       ...(showDuplicates ? { showDuplicates } : {}),
     });
 
@@ -178,6 +230,7 @@ export async function POST(request: Request) {
       tagMode,
       types,
       rarities,
+      setIds,
       showDuplicates,
       filter,
       cached: parsed.cached,
